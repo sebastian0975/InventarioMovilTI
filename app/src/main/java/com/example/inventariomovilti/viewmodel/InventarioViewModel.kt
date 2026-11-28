@@ -152,10 +152,12 @@ class InventarioViewModel : ViewModel() {
         if (movimiento.cantidad <= 0) return false
 
         if (movimiento.tipo != "Entrada" &&
-            movimiento.tipo != "Salida") return false
+            movimiento.tipo != "Salida"
+        ) return false
 
         if (movimiento.tipo == "Salida" &&
-            producto.stock < movimiento.cantidad) return false
+            producto.stock < movimiento.cantidad
+        ) return false
 
         productos = productos.map {
             if (it.nombre == movimiento.producto) {
@@ -179,7 +181,8 @@ class InventarioViewModel : ViewModel() {
         }
 
         if (actualizado != null &&
-            actualizado.stock <= actualizado.minimo) {
+            actualizado.stock <= actualizado.minimo
+        ) {
             contexto?.let {
                 NotificadorStock.avisar(it, actualizado.nombre)
             }
@@ -291,8 +294,6 @@ class InventarioViewModel : ViewModel() {
         )
     }
 
-    // USUARIOS
-
     fun cargarUsuariosRemotos() {
         UsuarioRetrofitService.api.obtenerUsuarios().enqueue(
             object : Callback<List<UsuarioRemoto>> {
@@ -317,7 +318,10 @@ class InventarioViewModel : ViewModel() {
         )
     }
 
-    fun registrarUsuario(usuario: UsuarioRemoto) {
+    fun registrarUsuario(
+        usuario: UsuarioRemoto,
+        resultado: (Boolean) -> Unit
+    ) {
         UsuarioRetrofitService.api.crearUsuario(usuario).enqueue(
             object : Callback<UsuarioRemoto> {
 
@@ -327,6 +331,13 @@ class InventarioViewModel : ViewModel() {
                 ) {
                     if (response.isSuccessful) {
                         cargarUsuariosRemotos()
+                        resultado(true)
+                    } else {
+                        Log.e(
+                            "USUARIOS_API",
+                            "Error HTTP: ${response.code()} - ${response.errorBody()?.string()}"
+                        )
+                        resultado(false)
                     }
                 }
 
@@ -335,6 +346,7 @@ class InventarioViewModel : ViewModel() {
                     t: Throwable
                 ) {
                     Log.e("USUARIOS_API", "Error creando usuario", t)
+                    resultado(false)
                 }
             }
         )

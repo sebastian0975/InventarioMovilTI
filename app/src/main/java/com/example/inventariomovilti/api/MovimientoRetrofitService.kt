@@ -5,7 +5,7 @@ import retrofit2.converter.gson.GsonConverterFactory
 
 object MovimientoRetrofitService {
 
-    private const val BASE_URL = "http://10.0.2.2:8081/"
+    private const val BASE_URL = "http://" + ConfigRed.DIRECCION + ":8081/"
 
     val api: MovimientoApi by lazy {
         Retrofit.Builder()

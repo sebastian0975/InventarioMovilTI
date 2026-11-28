@@ -7,7 +7,8 @@ data class UsuarioRemoto(
     val id: Long? = null,
     val nombre: String,
     val correo: String,
-    val rol: String
+    val rol: String,
+    val telefono: String = ""
 )
 
 interface UsuarioApi {

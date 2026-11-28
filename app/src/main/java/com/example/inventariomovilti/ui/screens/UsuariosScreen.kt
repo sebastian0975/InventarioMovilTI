@@ -18,6 +18,7 @@ fun UsuariosScreen(
     var nombre by remember { mutableStateOf("") }
     var correo by remember { mutableStateOf("") }
     var rol by remember { mutableStateOf("Bodega") }
+    var telefono by remember { mutableStateOf("") }
     var usuarioEditando by remember { mutableStateOf<Long?>(null) }
 
     val usuarios = viewModel.usuarios
@@ -55,6 +56,13 @@ fun UsuariosScreen(
             modifier = Modifier.fillMaxWidth()
         )
 
+        OutlinedTextField(
+            value = telefono,
+            onValueChange = { telefono = it },
+            label = { Text("Teléfono") },
+            modifier = Modifier.fillMaxWidth()
+        )
+
         Spacer(modifier = Modifier.height(10.dp))
 
         Button(
@@ -67,24 +75,39 @@ fun UsuariosScreen(
                         id = usuarioEditando,
                         nombre = nombre,
                         correo = correo,
-                        rol = rol
+                        rol = rol,
+                        telefono = telefono
                     )
 
                     if (usuarioEditando == null) {
-                        viewModel.registrarUsuario(usuario)
+                        viewModel.registrarUsuario(usuario) { correcto ->
+                            if (correcto) {
+                                nombre = ""
+                                correo = ""
+                                rol = "Bodega"
+                                telefono = ""
+                            }
+                        }
                     } else {
                         viewModel.actualizarUsuario(usuario)
-                    }
 
-                    nombre = ""
-                    correo = ""
-                    rol = "Bodega"
-                    usuarioEditando = null
+                        nombre = ""
+                        correo = ""
+                        rol = "Bodega"
+                        telefono = ""
+                        usuarioEditando = null
+                    }
                 }
             },
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text(if (usuarioEditando == null) "Registrar usuario" else "Guardar cambios")
+            Text(
+                if (usuarioEditando == null) {
+                    "Registrar usuario"
+                } else {
+                    "Guardar cambios"
+                }
+            )
         }
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -106,6 +129,7 @@ fun UsuariosScreen(
                         Text("Nombre: ${usuario.nombre}")
                         Text("Correo: ${usuario.correo}")
                         Text("Rol: ${usuario.rol}")
+                        Text("Teléfono: ${usuario.telefono}")
 
                         Row {
                             TextButton(
@@ -113,6 +137,7 @@ fun UsuariosScreen(
                                     nombre = usuario.nombre
                                     correo = usuario.correo
                                     rol = usuario.rol
+                                    telefono = usuario.telefono
                                     usuarioEditando = usuario.id
                                 }
                             ) {

@@ -5,7 +5,7 @@ import retrofit2.converter.gson.GsonConverterFactory
 
 object UsuarioRetrofitService {
 
-    private const val BASE_URL = "http://10.0.2.2:8082/"
+    private const val BASE_URL = "http://" + ConfigRed.DIRECCION + ":8082/"
 
     val api: UsuarioApi by lazy {
         Retrofit.Builder()
