@@ -1,80 +1,65 @@
 # Inventario Móvil TI
 
-## Autor
-Sebastián González Tapia
+## Descripción del proyecto
 
-## Descripción
-Aplicación móvil desarrollada para gestionar el inventario de productos tecnológicos, controlar existencias y registrar movimientos de stock.
+Este proyecto consiste en una aplicación móvil para gestionar el inventario de productos tecnológicos. Su objetivo es facilitar el registro y control de productos, movimientos de stock y usuarios.
 
-## Funcionalidades
-- Registro de productos.
-- Validación de datos.
-- Control de entradas y salidas de stock.
-- Historial de movimientos.
-- Alertas de stock bajo.
-- Almacenamiento local.
-- Resumen del inventario.
-- Acceso a la cámara.
-- Notificaciones.
-- Consulta de productos mediante API externa.
-- Gestión de usuarios.
+La aplicación fue desarrollada como parte de la asignatura Desarrollo de Aplicaciones Móviles.
 
-## Tecnologías
+## Tecnologías utilizadas
 
-### Aplicación móvil
 - Kotlin.
 - Android Studio.
 - Jetpack Compose.
 - Material Design 3.
 - Retrofit.
 - Gson.
-- MVVM.
-
-### Backend
-- Java.
 - Spring Boot.
-- Spring Data JPA.
-- Hibernate.
+- Java.
 - Maven.
-- Base de datos H2.
+- H2 Database.
 
-## Arquitectura
+## Aplicación móvil
 
-La aplicación utiliza el patrón MVVM, separando la interfaz, la lógica y el acceso a los datos.
+La aplicación fue desarrollada en Kotlin utilizando Android Studio y Jetpack Compose.
+
+Para organizar el código utilicé la arquitectura MVVM, separando las pantallas, la lógica y los datos.
+
+La aplicación permite trabajar con productos, usuarios y movimientos de inventario.
 
 ## Microservicios
 
-| Microservicio | Puerto | Endpoint principal |
-|---|---:|---|
-| Productos | 8080 | `/api/productos` |
-| Movimientos | 8081 | `/api/movimientos` |
-| Usuarios | 8082 | `/api/usuarios` |
+Para conectar la aplicación con la base de datos desarrollé tres microservicios utilizando Spring Boot.
 
-Los microservicios implementan operaciones GET, POST, PUT y DELETE.
+- **Productos:** permite consultar, registrar, modificar y eliminar productos. Puerto 8080.
+- **Movimientos:** permite gestionar los movimientos del inventario. Puerto 8081.
+- **Usuarios:** permite gestionar los usuarios del sistema. Puerto 8082.
+
+Cada microservicio cuenta con sus propios endpoints REST y utiliza H2 como base de datos.
 
 ## API externa
 
-Se utiliza DummyJSON para consultar productos de la categoría laptops mediante Retrofit.
-
-## Persistencia
-
-- SharedPreferences para almacenamiento local en Android.
-- H2 y Spring Data JPA para persistencia en los microservicios.
+También incorporé una API externa llamada DummyJSON para obtener información de productos tecnológicos y mostrarla en la aplicación.
 
 ## Pruebas unitarias
 
-Se ejecutaron 19 pruebas:
-- 4 pruebas en Android.
-- 5 pruebas en el microservicio de productos.
-- 5 pruebas en el microservicio de movimientos.
-- 5 pruebas en el microservicio de usuarios.
+Realicé pruebas unitarias para comprobar el funcionamiento de la aplicación y de los microservicios.
 
-Resultado registrado: BUILD SUCCESSFUL.
+En total, el proyecto cuenta con 19 pruebas unitarias:
+
+- 4 pruebas de la aplicación Android.
+- 5 pruebas del microservicio de productos.
+- 5 pruebas del microservicio de movimientos.
+- 5 pruebas del microservicio de usuarios.
 
 ## APK firmado
 
-Se generó una versión release del APK mediante Android Studio, utilizando una clave de firma JKS.
+Generé una versión Release del proyecto Android y realicé el proceso de firma del APK para dejar preparada la aplicación para su publicación.
 
-## Ejecución
+## Documentación técnica
 
-Abrir el proyecto en Android Studio y ejecutar la aplicación en un emulador o dispositivo Android.
+En este repositorio también se encuentra el archivo `DOCUMENTACION_TECNICA.md`, donde se explica la estructura del proyecto, las tecnologías utilizadas, los microservicios y las pruebas realizadas.
+
+## Desarrollo del proyecto
+
+El desarrollo de este proyecto fue realizado de manera individual, incluyendo la aplicación móvil, los microservicios, las pruebas unitarias y la documentación.
