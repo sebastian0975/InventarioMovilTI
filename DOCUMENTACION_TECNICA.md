@@ -3,97 +3,89 @@
 
 ### 1. De qué trata el proyecto
 
-Inventario Móvil TI es una app para Android que sirve para llevar el inventario de productos tecnológicos. Con ella se pueden registrar productos, ver cuánto stock queda, anotar entradas y salidas, y guardar usuarios.
+Inventario Móvil TI es una app para Android que sirve para llevar el inventario de productos tecnológicos. Se pueden registrar productos con foto, anotar entradas y salidas de stock, ver el historial y administrar usuarios. Cada usuario entra con su cuenta y tiene permisos según su rol.
 
-### 2. Tecnologías que usé
+### 2. Tecnologías
 
-**En la app**
-- Kotlin y Android Studio.
-- Jetpack Compose con Material 3 para las pantallas.
-- Retrofit y Gson para conectarme a los microservicios y a la API externa.
-- Arquitectura MVVM.
+**App:** Kotlin, Jetpack Compose con Material 3, Navigation Compose, Retrofit y Gson, corrutinas, arquitectura MVVM.
 
-**En el backend**
-- Java con Spring Boot.
-- Spring Data JPA e Hibernate.
-- Maven.
-- H2 como base de datos.
+**Backend:** Java con Spring Boot, Spring Data JPA, Maven y H2.
 
-### 3. Arquitectura
+### 3. Arquitectura de la app (MVVM)
 
-La app está hecha con MVVM, que separa el código en partes:
+- **Model** (`model`): `Producto`, `Movimiento`, `Rol` y las excepciones propias.
+- **View** (`ui/screens`): las pantallas en Compose. Solo muestran datos y llaman al ViewModel.
+- **ViewModel** (`InventarioViewModel`): guarda el estado (productos, movimientos, usuarios, usuario actual, mensajes) y tiene la lógica de la app. No usa nada de la interfaz.
+- **Repository** (`RepositorioInventario`): junta el almacenamiento local con los microservicios.
+- **Validadores** (`ValidadorProducto`, `ValidadorUsuario`, `ValidadorMovimiento`): reglas de validación separadas de las pantallas.
 
-- **Model:** las clases con los datos (Producto, Movimiento).
-- **View:** las pantallas hechas con Compose.
-- **ViewModel:** guarda los datos y tiene la lógica de la app (`InventarioViewModel`).
-- **Repository:** guarda y carga los datos locales (`RepositorioInventario`).
+El ViewModel recibe el repositorio por constructor (`InventarioViewModelFactory`), así en las pruebas se puede reemplazar por versiones falsas.
 
-La carpeta `api` tiene las interfaces y los servicios de Retrofit para hablar con los microservicios.
+### 4. Programación orientada a objetos
 
-### 4. Microservicios
+- `Movimiento` es una clase abstracta con `Entrada` y `Salida` como clases hijas (herencia).
+- Cada hija implementa `aplicar` y `revertir` a su manera: la entrada suma stock y la salida lo resta (polimorfismo). El ViewModel solo llama a `movimiento.aplicar(stock)` sin preguntar de qué tipo es.
+- Las excepciones propias heredan de `InventarioException`: `StockInsuficienteException` y `DatosInvalidosException`. Se lanzan, por ejemplo, al sacar más stock del que hay o al usar una cantidad menor a 1, y el ViewModel las captura para mostrar un mensaje.
 
-Hice tres microservicios con Spring Boot. Cada uno tiene su entidad, su repositorio y su controlador, y todos tienen las operaciones GET, POST, PUT y DELETE.
+### 5. Roles y permisos
 
-**Productos**
-- Puerto 8080.
-- Endpoint: `/api/productos`.
-- Entidad Producto: id, nombre, stock y minimo.
+Hay cuatro roles (`Rol`): Administrador, Bodeguero, Vendedor y Supervisor. Cada uno tiene permisos distintos (tabla en el README). Las pantallas esconden los botones que el rol no puede usar y el ViewModel además revisa el permiso antes de ejecutar la acción.
 
-**Movimientos**
-- Puerto 8081.
-- Endpoint: `/api/movimientos`.
-- Entidad Movimiento: id, productoId, tipo, cantidad y observacion.
+### 6. Cuentas de usuario
 
-**Usuarios**
-- Puerto 8082.
-- Endpoint: `/api/usuarios`.
-- Entidad Usuario: id, nombre, correo, rol y telefono.
+- **Inicio de sesión:** `POST /api/usuarios/login` con correo y clave.
+- **Registro:** crea el usuario con rol Vendedor.
+- **Recuperar clave:** `POST /api/usuarios/recuperar` cambia la clave a partir del correo (es una recuperación simulada, no envía correos).
+- **Perfil:** el usuario puede cambiar su nombre, teléfono y clave.
+- El microservicio crea un administrador (`admin@inventario.cl`) si no existe.
 
-### 5. API externa
+### 7. Microservicios
 
-Usé DummyJSON con Retrofit para traer los productos de la categoría laptops. Es una API pública que ya existe en internet, así que solo la consulto y no puedo cambiarla. En cambio, los microservicios los programé yo, entonces ahí sí puedo cambiar los datos, los endpoints y la base de datos.
+Tres microservicios Spring Boot, cada uno con su entidad, repositorio, controlador y base H2 en archivo (los datos no se pierden al apagarlos).
 
-### 6. Dónde se guardan los datos
+| Servicio | Puerto | Entidad |
+|---|---|---|
+| Productos | 8080 | id, nombre, stock, minimo |
+| Movimientos | 8081 | id, productoId, tipo, cantidad, observacion |
+| Usuarios | 8082 | id, nombre, correo, rol, telefono, clave |
 
-Los microservicios guardan los datos en H2, en archivos dentro de la carpeta de cada proyecto, así que no se pierden al apagar el servicio. Como uso `ddl-auto=update`, si agrego un campo nuevo a una entidad, H2 crea la columna sola y no borra lo que ya estaba guardado.
+Todos tienen GET, POST, PUT y DELETE. El de usuarios además tiene login y recuperar clave, y responde 401 (clave incorrecta), 404 (usuario no existe) y 409 (correo repetido).
 
-La app además usa SharedPreferences para guardar datos en el celular.
+### 8. API externa
 
-### 7. Cómo se conecta la app con los microservicios
+Se usa DummyJSON con Retrofit para mostrar laptops en la pantalla "Productos externos". Esa pantalla muestra estados de carga y de error y no toca los datos de los microservicios.
 
-La dirección está en un solo archivo: `ConfigRed.kt`, dentro de la carpeta `api`. Los tres servicios de Retrofit (`RetrofitService`, `MovimientoRetrofitService` y `UsuarioRetrofitService`) usan esa dirección. Así, si hay que cambiarla, se cambia en un solo lugar.
+### 9. Almacenamiento local y externo
 
-Hay dos opciones:
+- **Local:** SharedPreferences guarda una copia de productos y movimientos para verlos sin conexión, y las fotos se guardan en la carpeta privada de la app. Las fotos solo existen en el teléfono porque el microservicio no las guarda.
+- **Externo:** los microservicios son la fuente oficial. Para guardar, editar o eliminar la app primero se comunica con el servidor y solo cambia la pantalla si salió bien. Si no hay conexión se avisa al usuario y no se pierde nada.
+- Al sincronizar se vuelve a copiar la foto local de cada producto, así no se pierde.
 
-- **`10.0.2.2`:** es la dirección con la que el emulador llega al computador. No necesita nada más.
-- **`localhost`:** funciona si antes se ejecutan estos comandos, cada vez que se enciende el emulador:
+### 10. Recursos nativos
 
-```
-adb reverse tcp:8080 tcp:8080
-adb reverse tcp:8081 tcp:8081
-adb reverse tcp:8082 tcp:8082
-```
+- **Cámara:** foto del producto (`CamaraProducto`), guardada en el almacenamiento privado de la app.
+- **Vibrador:** vibra al llegar un producto al stock mínimo (`NotificadorStock.vibrar`, permiso normal `VIBRATE`).
+- **Notificaciones:** aviso de stock bajo (`NotificadorStock`). Pide el permiso `POST_NOTIFICATIONS` en Android 13 o superior y el canal de notificación solo se crea en Android 8 o superior.
 
-En mi computador `10.0.2.2` daba error de tiempo de espera (timeout) en los tres puertos, así que usé `localhost` con `adb reverse` y funcionó.
+### 11. Animaciones
 
-### 8. Pruebas unitarias
+Transiciones de entrada y salida entre pantallas (`NavHost`), `AnimatedVisibility` en la alerta de stock bajo, en los mensajes y en el formulario de edición del historial, y `animateContentSize` en las tarjetas de productos.
 
-Hay 19 pruebas y todas pasan:
-- 4 de la app Android (validación de productos).
-- 5 del microservicio de productos.
-- 5 del microservicio de movimientos.
-- 5 del microservicio de usuarios.
+### 12. Pruebas unitarias
 
-En los microservicios usé Mockito para simular el repositorio, así las pruebas no necesitan la base de datos real. Las de movimientos prueban el PUT, y las de usuarios revisan también el teléfono.
+Las pruebas de la app usan JUnit y clases falsas (`Fakes.kt`) que reemplazan a los microservicios y al almacenamiento local:
 
-### 9. Cambio que realicé: teléfono en usuarios
+- `MovimientoTest`: herencia, polimorfismo y excepciones.
+- `ValidadoresTest`: validadores de productos, usuarios y movimientos, y roles.
+- `RepositorioInventarioTest`: repositorio.
+- `InventarioViewModelTest`: ViewModel (sesión, permisos, CRUD de productos, movimientos y usuarios, errores de red).
 
-Para practicar una modificación agregué el campo `telefono` a los usuarios:
+Los microservicios tienen pruebas de sus controladores con JUnit y Mockito.
 
-- **Base de datos:** H2 creó la columna `telefono` sola.
-- **Microservicio:** agregué el campo en la entidad `Usuario` y en el PUT del controlador.
-- **App:** `UsuarioRemoto` tiene el campo nuevo y `UsuariosScreen` tiene un cuadro para escribir el teléfono y lo muestra en la lista.
+### 13. Conexión de la app con los microservicios
 
-### 10. APK firmado
+La dirección está en `api/ConfigRed.kt`. Con el emulador se usa `localhost` junto con `adb reverse` (o `10.0.2.2` sin `adb reverse`).
 
-Generé el APK release desde Android Studio y lo firmé con un archivo de clave JKS.
+### 14. APK firmado
+
+El APK release se genera desde Android Studio (Build > Generate Signed App Bundle / APK) y se firma con un archivo de clave JKS (`keystore/inventario.jks`). La configuración está en `signingConfigs` de `app/build.gradle.kts` y los datos en `keystore/keystore.properties`. En `rules.keep` se agregaron reglas para que el APK release no cambie los nombres de las clases que usa Gson.
