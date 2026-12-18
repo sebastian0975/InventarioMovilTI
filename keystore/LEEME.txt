@@ -1,0 +1,4 @@
+Pon aqui tu archivo de firma con el nombre exacto: inventario.jks
+y completa keystore.properties con tu alias y claves.
+Mientras no exista inventario.jks, el build release se genera sin firmar.
+Para firmar y generar el APK:  gradlew.bat assembleRelease
