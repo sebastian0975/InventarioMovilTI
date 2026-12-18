@@ -1,6 +1,5 @@
 package com.example.inventariomovilti.api
 
-import retrofit2.Call
 import retrofit2.http.*
 
 data class ProductoRemoto(
@@ -13,21 +12,21 @@ data class ProductoRemoto(
 interface ProductoApi {
 
     @GET("api/productos")
-    fun obtenerProductos(): Call<List<ProductoRemoto>>
+    suspend fun obtenerProductos(): List<ProductoRemoto>
 
     @POST("api/productos")
-    fun crearProducto(
+    suspend fun crearProducto(
         @Body producto: ProductoRemoto
-    ): Call<ProductoRemoto>
+    ): ProductoRemoto
 
     @PUT("api/productos/{id}")
-    fun actualizarProducto(
+    suspend fun actualizarProducto(
         @Path("id") id: Long,
         @Body producto: ProductoRemoto
-    ): Call<ProductoRemoto>
+    ): ProductoRemoto
 
     @DELETE("api/productos/{id}")
-    fun eliminarProducto(
+    suspend fun eliminarProducto(
         @Path("id") id: Long
-    ): Call<Void>
+    )
 }

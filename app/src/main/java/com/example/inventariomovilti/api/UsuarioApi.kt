@@ -1,6 +1,5 @@
 package com.example.inventariomovilti.api
 
-import retrofit2.Call
 import retrofit2.http.*
 
 data class UsuarioRemoto(
@@ -8,23 +7,31 @@ data class UsuarioRemoto(
     val nombre: String,
     val correo: String,
     val rol: String,
-    val telefono: String = ""
+    val telefono: String = "",
+    // El servidor nunca devuelve la clave, por eso puede llegar nula
+    val clave: String? = ""
 )
 
 interface UsuarioApi {
 
     @GET("api/usuarios")
-    fun obtenerUsuarios(): Call<List<UsuarioRemoto>>
+    suspend fun obtenerUsuarios(): List<UsuarioRemoto>
 
     @POST("api/usuarios")
-    fun crearUsuario(@Body usuario: UsuarioRemoto): Call<UsuarioRemoto>
+    suspend fun crearUsuario(@Body usuario: UsuarioRemoto): UsuarioRemoto
 
     @PUT("api/usuarios/{id}")
-    fun actualizarUsuario(
+    suspend fun actualizarUsuario(
         @Path("id") id: Long,
         @Body usuario: UsuarioRemoto
-    ): Call<UsuarioRemoto>
+    ): UsuarioRemoto
 
     @DELETE("api/usuarios/{id}")
-    fun eliminarUsuario(@Path("id") id: Long): Call<Void>
+    suspend fun eliminarUsuario(@Path("id") id: Long)
+
+    @POST("api/usuarios/login")
+    suspend fun login(@Body datos: UsuarioRemoto): UsuarioRemoto
+
+    @POST("api/usuarios/recuperar")
+    suspend fun recuperarClave(@Body datos: UsuarioRemoto): UsuarioRemoto
 }

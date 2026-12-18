@@ -1,124 +1,152 @@
 package com.example.inventariomovilti.data
 
-import android.content.Context
+import com.example.inventariomovilti.api.MovimientoApi
+import com.example.inventariomovilti.api.MovimientoRemoto
+import com.example.inventariomovilti.api.ProductoApi
+import com.example.inventariomovilti.api.ProductoRemoto
+import com.example.inventariomovilti.api.UsuarioApi
+import com.example.inventariomovilti.api.UsuarioRemoto
+import com.example.inventariomovilti.model.DatosInvalidosException
+import com.example.inventariomovilti.model.InventarioException
 import com.example.inventariomovilti.model.Movimiento
 import com.example.inventariomovilti.model.Producto
-import org.json.JSONArray
-import org.json.JSONObject
 
-object RepositorioInventario {
+// Junta los datos del telefono (AlmacenLocal) con los de los microservicios (Retrofit)
+class RepositorioInventario(
+    private val local: AlmacenLocal,
+    private val productoApi: ProductoApi,
+    private val movimientoApi: MovimientoApi,
+    private val usuarioApi: UsuarioApi
+) {
 
-    private const val ARCHIVO = "inventario"
-    private const val CLAVE = "productos"
-    private const val CLAVE_MOVIMIENTOS = "movimientos"
+    // ---------- Datos locales ----------
 
-    fun guardar(context: Context, productos: List<Producto>) {
-        val preferencias = context.getSharedPreferences(
-            ARCHIVO, Context.MODE_PRIVATE
-        )
+    fun productosLocales(): List<Producto> = local.cargarProductos()
 
-        val lista = JSONArray()
+    fun movimientosLocales(): List<Movimiento> = local.cargarMovimientos()
 
-        productos.forEach {
-            val objeto = JSONObject()
-            objeto.put("nombre", it.nombre)
-            objeto.put("stock", it.stock)
-            objeto.put("minimo", it.minimo)
-            objeto.put("foto", it.foto)
-            lista.put(objeto)
-        }
-
-        preferencias.edit().putString(CLAVE, lista.toString()).apply()
+    fun guardarLocal(productos: List<Producto>, movimientos: List<Movimiento>) {
+        local.guardarProductos(productos)
+        local.guardarMovimientos(movimientos)
     }
 
-    fun cargar(context: Context): List<Producto> {
-        val preferencias = context.getSharedPreferences(
-            ARCHIVO, Context.MODE_PRIVATE
-        )
+    // ---------- Productos ----------
 
-        val datos = preferencias.getString(CLAVE, null)
-            ?: return listOf(
-                Producto("Notebook HP", 10, 3),
-                Producto("Mouse Logitech", 25, 5),
-                Producto("Teclado mecanico", 5, 5),
-                Producto("Monitor Samsung", 3, 4)
+    // La foto solo existe en el telefono, por eso se copia desde la lista actual
+    suspend fun sincronizarProductos(actuales: List<Producto>): List<Producto> {
+        val fotos = actuales.associate { it.id to it.foto }
+
+        return productoApi.obtenerProductos().map {
+            Producto(
+                nombre = it.nombre,
+                stock = it.stock,
+                minimo = it.minimo,
+                foto = fotos[it.id] ?: "",
+                id = it.id
             )
-
-        return try {
-            val lista = JSONArray(datos)
-            val productos = mutableListOf<Producto>()
-
-            for (i in 0 until lista.length()) {
-                val objeto = lista.getJSONObject(i)
-
-                productos.add(
-                    Producto(
-                        objeto.getString("nombre"),
-                        objeto.getInt("stock"),
-                        objeto.getInt("minimo"),
-                        objeto.optString("foto", "")
-                    )
-                )
-            }
-
-            productos
-        } catch (e: Exception) {
-            emptyList()
         }
     }
 
-    fun guardarMovimientos(
-        context: Context,
-        movimientos: List<Movimiento>
-    ) {
-        val preferencias = context.getSharedPreferences(
-            ARCHIVO, Context.MODE_PRIVATE
+    suspend fun crearProducto(producto: Producto): Producto {
+        val remoto = productoApi.crearProducto(
+            ProductoRemoto(
+                nombre = producto.nombre,
+                stock = producto.stock,
+                minimo = producto.minimo
+            )
         )
-
-        val lista = JSONArray()
-
-        movimientos.forEach {
-            val objeto = JSONObject()
-            objeto.put("producto", it.producto)
-            objeto.put("tipo", it.tipo)
-            objeto.put("cantidad", it.cantidad)
-            objeto.put("observacion", it.observacion)
-            lista.put(objeto)
-        }
-
-        preferencias.edit()
-            .putString(CLAVE_MOVIMIENTOS, lista.toString())
-            .apply()
+        return producto.copy(id = remoto.id)
     }
 
-    fun cargarMovimientos(context: Context): List<Movimiento> {
-        val preferencias = context.getSharedPreferences(
-            ARCHIVO, Context.MODE_PRIVATE
+    suspend fun actualizarProducto(producto: Producto) {
+        val id = producto.id ?: throw DatosInvalidosException("El producto no esta guardado en el servidor")
+
+        productoApi.actualizarProducto(
+            id,
+            ProductoRemoto(id, producto.nombre, producto.stock, producto.minimo)
         )
+    }
 
-        val datos = preferencias.getString(CLAVE_MOVIMIENTOS, null)
-            ?: return emptyList()
+    suspend fun eliminarProducto(producto: Producto) {
+        val id = producto.id ?: throw DatosInvalidosException("El producto no esta guardado en el servidor")
+        productoApi.eliminarProducto(id)
+    }
 
-        return try {
-            val lista = JSONArray(datos)
-            val movimientos = mutableListOf<Movimiento>()
+    // ---------- Movimientos ----------
 
-            for (i in 0 until lista.length()) {
-                val objeto = lista.getJSONObject(i)
+    suspend fun obtenerMovimientos(productos: List<Producto>): List<Movimiento> {
+        val lista = mutableListOf<Movimiento>()
 
-                movimientos.add(
-                    Movimiento(
-                        objeto.getString("producto"),
-                        objeto.getString("tipo"),
-                        objeto.getInt("cantidad"),
-                        objeto.getString("observacion")
+        movimientoApi.obtenerMovimientos().forEach { remoto ->
+            val nombre = productos.find { it.id == remoto.productoId }?.nombre
+                ?: "Producto ${remoto.productoId}"
+
+            try {
+                lista.add(
+                    Movimiento.crear(
+                        remoto.tipo,
+                        remoto.productoId,
+                        nombre,
+                        remoto.cantidad,
+                        remoto.observacion,
+                        remoto.id
                     )
                 )
+            } catch (e: InventarioException) {
+                // Si un movimiento viene con datos malos se ignora
             }
-
-            movimientos
-        } catch (e: Exception) {
-            emptyList()
         }
+
+        return lista
+    }
+
+    suspend fun crearMovimiento(movimiento: Movimiento): Movimiento {
+        val remoto = movimientoApi.crearMovimiento(aRemoto(movimiento))
+        return movimiento.copiar(id = remoto.id)
+    }
+
+    suspend fun actualizarMovimiento(movimiento: Movimiento) {
+        val id = movimiento.id ?: throw DatosInvalidosException("El movimiento no esta guardado en el servidor")
+        movimientoApi.actualizarMovimiento(id, aRemoto(movimiento))
+    }
+
+    suspend fun eliminarMovimiento(movimiento: Movimiento) {
+        val id = movimiento.id ?: throw DatosInvalidosException("El movimiento no esta guardado en el servidor")
+        movimientoApi.eliminarMovimiento(id)
+    }
+
+    private fun aRemoto(movimiento: Movimiento): MovimientoRemoto {
+        return MovimientoRemoto(
+            id = movimiento.id,
+            productoId = movimiento.productoId,
+            tipo = movimiento.tipo,
+            cantidad = movimiento.cantidad,
+            observacion = movimiento.observacion
+        )
+    }
+
+    // ---------- Usuarios ----------
+
+    suspend fun obtenerUsuarios(): List<UsuarioRemoto> = usuarioApi.obtenerUsuarios()
+
+    suspend fun crearUsuario(usuario: UsuarioRemoto): UsuarioRemoto = usuarioApi.crearUsuario(usuario)
+
+    suspend fun actualizarUsuario(usuario: UsuarioRemoto): UsuarioRemoto {
+        val id = usuario.id ?: throw DatosInvalidosException("El usuario no tiene id")
+        return usuarioApi.actualizarUsuario(id, usuario)
+    }
+
+    suspend fun eliminarUsuario(id: Long) = usuarioApi.eliminarUsuario(id)
+
+    suspend fun login(correo: String, clave: String): UsuarioRemoto {
+        return usuarioApi.login(
+            UsuarioRemoto(nombre = "", correo = correo, rol = "", clave = clave)
+        )
+    }
+
+    suspend fun recuperarClave(correo: String, clave: String): UsuarioRemoto {
+        return usuarioApi.recuperarClave(
+            UsuarioRemoto(nombre = "", correo = correo, rol = "", clave = clave)
+        )
     }
 }

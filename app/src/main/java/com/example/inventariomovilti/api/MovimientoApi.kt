@@ -1,6 +1,5 @@
 package com.example.inventariomovilti.api
 
-import retrofit2.Call
 import retrofit2.http.*
 
 data class MovimientoRemoto(
@@ -14,17 +13,17 @@ data class MovimientoRemoto(
 interface MovimientoApi {
 
     @GET("api/movimientos")
-    fun obtenerMovimientos(): Call<List<MovimientoRemoto>>
+    suspend fun obtenerMovimientos(): List<MovimientoRemoto>
 
     @POST("api/movimientos")
-    fun crearMovimiento(@Body movimiento: MovimientoRemoto): Call<MovimientoRemoto>
+    suspend fun crearMovimiento(@Body movimiento: MovimientoRemoto): MovimientoRemoto
 
     @PUT("api/movimientos/{id}")
-    fun actualizarMovimiento(
+    suspend fun actualizarMovimiento(
         @Path("id") id: Long,
         @Body movimiento: MovimientoRemoto
-    ): Call<MovimientoRemoto>
+    ): MovimientoRemoto
 
     @DELETE("api/movimientos/{id}")
-    fun eliminarMovimiento(@Path("id") id: Long): Call<Void>
+    suspend fun eliminarMovimiento(@Path("id") id: Long)
 }

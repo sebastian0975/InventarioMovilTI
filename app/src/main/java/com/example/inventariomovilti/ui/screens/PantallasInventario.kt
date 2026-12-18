@@ -2,58 +2,126 @@ package com.example.inventariomovilti.ui.screens
 
 import android.graphics.BitmapFactory
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import com.example.inventariomovilti.model.Producto
+import com.example.inventariomovilti.ErroresProducto
+import com.example.inventariomovilti.ValidadorMovimiento
 import com.example.inventariomovilti.model.Movimiento
+import com.example.inventariomovilti.model.Producto
 import com.example.inventariomovilti.viewmodel.InventarioViewModel
 import java.io.File
 
 @Composable
 fun PantallaInventario(
     viewModel: InventarioViewModel,
-    nuevoProducto: () -> Unit,
-    movimientos: () -> Unit
+    irA: (String) -> Unit,
+    cerrarSesion: () -> Unit
 ) {
+    val rol = viewModel.rol
+
+    LaunchedEffect(Unit) {
+        viewModel.sincronizar()
+    }
+
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Text("Inventario Móvil TI", style = MaterialTheme.typography.headlineMedium)
+        Text("Usuario: ${viewModel.usuarioActual?.nombre ?: ""} (${rol.etiqueta})")
 
-        Button(onClick = nuevoProducto) {
-            Text("Registrar producto")
+        if (rol.gestionaProductos) {
+            Button(onClick = { irA("producto/-1") }) {
+                Text("Registrar producto")
+            }
         }
 
-        Button(onClick = movimientos) {
-            Text("Movimientos e historial")
+        if (rol.registraEntradas || rol.registraSalidas) {
+            Button(onClick = { irA("movimientos") }) {
+                Text("Registrar movimiento")
+            }
         }
+
+        Button(onClick = { irA("historial") }) {
+            Text("Historial de movimientos")
+        }
+
+        if (rol.gestionaUsuarios) {
+            Button(onClick = { irA("usuarios") }) {
+                Text("Gestión de usuarios")
+            }
+        }
+
+        Button(onClick = { irA("perfil") }) {
+            Text("Mi perfil")
+        }
+
+        Button(onClick = { irA("externos") }) {
+            Text("Productos externos (API)")
+        }
+
+        OutlinedButton(onClick = { viewModel.sincronizar() }) {
+            Text("Actualizar datos")
+        }
+
+        OutlinedButton(onClick = cerrarSesion) {
+            Text("Cerrar sesión")
+        }
+
+        MensajeEstado(viewModel)
 
         Text("Productos", style = MaterialTheme.typography.titleLarge)
 
         viewModel.productos.forEach { producto ->
+            val imagen = remember(producto.foto) {
+                if (producto.foto.isNotEmpty() && File(producto.foto).exists()) {
+                    BitmapFactory.decodeFile(producto.foto)
+                } else {
+                    null
+                }
+            }
+
             Card(
-                Modifier.fillMaxWidth().padding(vertical = 5.dp)
+                Modifier.fillMaxWidth().padding(vertical = 5.dp).animateContentSize()
             ) {
                 Column(Modifier.padding(12.dp)) {
-                    if (producto.foto.isNotEmpty()) {
-                        val archivo = File(producto.foto)
-                        if (archivo.exists()) {
-                            val imagen = BitmapFactory.decodeFile(producto.foto)
-                            imagen?.let {
-                                Image(
-                                    bitmap = it.asImageBitmap(),
-                                    contentDescription = "Foto del producto",
-                                    modifier = Modifier.size(100.dp)
-                                )
-                            }
-                        }
+                    imagen?.let {
+                        Image(
+                            bitmap = it.asImageBitmap(),
+                            contentDescription = "Foto del producto",
+                            modifier = Modifier.size(100.dp)
+                        )
                     }
 
                     Text(producto.nombre)
@@ -68,6 +136,18 @@ fun PantallaInventario(
                             color = MaterialTheme.colorScheme.error
                         )
                     }
+
+                    if (rol.gestionaProductos) {
+                        Row {
+                            TextButton(onClick = { irA("producto/${producto.id ?: -1}") }) {
+                                Text("Editar")
+                            }
+
+                            TextButton(onClick = { viewModel.eliminarProducto(producto) }) {
+                                Text("Eliminar")
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -77,43 +157,45 @@ fun PantallaInventario(
 @Composable
 fun PantallaProducto(
     viewModel: InventarioViewModel,
+    id: Long,
     volver: () -> Unit
 ) {
-    var nombre by remember { mutableStateOf("") }
-    var stock by remember { mutableStateOf("") }
-    var minimo by remember { mutableStateOf("") }
-    var foto by remember { mutableStateOf("") }
-    var mensaje by remember { mutableStateOf("") }
+    // Si el id es -1 es un producto nuevo, si no se esta editando
+    val existente = viewModel.productos.find { it.id == id }
 
-    val errores = viewModel.validarProducto(nombre, stock, minimo)
+    var nombre by remember { mutableStateOf(existente?.nombre ?: "") }
+    var stock by remember { mutableStateOf(existente?.stock?.toString() ?: "") }
+    var minimo by remember { mutableStateOf(existente?.minimo?.toString() ?: "") }
+    var foto by remember { mutableStateOf(existente?.foto ?: "") }
+    var intento by remember { mutableStateOf(false) }
+
+    val errores = if (intento) {
+        viewModel.validarProducto(nombre, stock, minimo, existente?.id)
+    } else {
+        ErroresProducto()
+    }
 
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Text("Registrar producto", style = MaterialTheme.typography.headlineMedium)
-
-        OutlinedTextField(
-            value = nombre,
-            onValueChange = { nombre = it },
-            label = { Text("Nombre") },
-            isError = errores.nombre.isNotEmpty(),
-            supportingText = { Text(errores.nombre) }
+        Text(
+            if (existente == null) "Registrar producto" else "Editar producto",
+            style = MaterialTheme.typography.headlineMedium
         )
 
-        OutlinedTextField(
-            value = stock,
-            onValueChange = { stock = it },
-            label = { Text("Stock inicial") },
-            isError = errores.stock.isNotEmpty(),
-            supportingText = { Text(errores.stock) }
+        CampoTexto(
+            nombre, { nombre = it }, "Nombre", Icons.Default.ShoppingCart, errores.nombre
         )
 
-        OutlinedTextField(
-            value = minimo,
-            onValueChange = { minimo = it },
-            label = { Text("Stock mínimo") },
-            isError = errores.minimo.isNotEmpty(),
-            supportingText = { Text(errores.minimo) }
+        CampoTexto(
+            stock, { stock = it }, "Stock", Icons.Default.Add,
+            errores.stock, teclado = KeyboardType.Number
+        )
+
+        CampoTexto(
+            minimo, { minimo = it }, "Stock mínimo", Icons.Default.Notifications,
+            errores.minimo, teclado = KeyboardType.Number
         )
 
         Text("Fotografía del producto")
@@ -122,30 +204,31 @@ fun PantallaProducto(
             alTomarFoto = { foto = it }
         )
 
-        Button(onClick = {
-            val producto = Producto(
-                nombre.trim(),
-                stock.toIntOrNull() ?: -1,
-                minimo.toIntOrNull() ?: -1,
-                foto
-            )
+        Button(
+            onClick = {
+                intento = true
 
-            mensaje = if (viewModel.registrarProducto(producto)) {
-                nombre = ""
-                stock = ""
-                minimo = ""
-                foto = ""
-                "Producto registrado correctamente"
-            } else {
-                "Revisa los datos ingresados"
-            }
-        }) {
+                val producto = Producto(
+                    nombre.trim(),
+                    stock.toIntOrNull() ?: -1,
+                    minimo.toIntOrNull() ?: -1,
+                    foto,
+                    existente?.id
+                )
+
+                viewModel.guardarProducto(producto) { correcto ->
+                    if (correcto) volver()
+                }
+            },
+            enabled = !viewModel.cargando,
+            modifier = Modifier.fillMaxWidth()
+        ) {
             Text("Guardar producto")
         }
 
-        Text(mensaje)
+        MensajeEstado(viewModel)
 
-        Button(onClick = volver) {
+        OutlinedButton(onClick = volver, modifier = Modifier.fillMaxWidth()) {
             Text("Volver")
         }
     }
@@ -157,74 +240,78 @@ fun PantallaMovimientos(
     historial: () -> Unit,
     volver: () -> Unit
 ) {
+    val rol = viewModel.rol
+
+    // Cada rol solo ve los tipos de movimiento que puede registrar
+    val tipos = listOfNotNull(
+        if (rol.registraEntradas) "Entrada" else null,
+        if (rol.registraSalidas) "Salida" else null
+    )
+
     var producto by remember { mutableStateOf("") }
+    var tipo by remember { mutableStateOf(tipos.firstOrNull() ?: "") }
     var cantidad by remember { mutableStateOf("") }
     var observacion by remember { mutableStateOf("") }
-    var tipo by remember { mutableStateOf("Entrada") }
-    var mensaje by remember { mutableStateOf("") }
+    var intento by remember { mutableStateOf(false) }
+
+    val errorProducto = if (intento) ValidadorMovimiento.validarProducto(producto) else ""
+    val errorCantidad = if (intento) ValidadorMovimiento.validarCantidad(cantidad) else ""
 
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Text("Registrar movimiento", style = MaterialTheme.typography.headlineMedium)
 
-        OutlinedTextField(
-            value = producto,
-            onValueChange = { producto = it },
-            label = { Text("Nombre del producto") }
+        SelectorLista(
+            "Producto",
+            viewModel.productos.map { it.nombre },
+            producto,
+            { producto = it },
+            errorProducto
         )
 
-        Row {
-            Button(onClick = { tipo = "Entrada" }) {
-                Text("Entrada")
-            }
+        SelectorLista("Tipo de movimiento", tipos, tipo, { tipo = it })
 
-            Button(onClick = { tipo = "Salida" }) {
-                Text("Salida")
-            }
-        }
-
-        Text("Tipo seleccionado: $tipo")
-
-        OutlinedTextField(
-            value = cantidad,
-            onValueChange = { cantidad = it },
-            label = { Text("Cantidad") }
+        CampoTexto(
+            cantidad, { cantidad = it }, "Cantidad", Icons.Default.Add,
+            errorCantidad, teclado = KeyboardType.Number
         )
 
-        OutlinedTextField(
-            value = observacion,
-            onValueChange = { observacion = it },
-            label = { Text("Observación") }
+        CampoTexto(
+            observacion, { observacion = it }, "Observación", Icons.Default.Info
         )
 
-        Button(onClick = {
-            val movimiento = Movimiento(
-                producto.trim(),
-                tipo,
-                cantidad.toIntOrNull() ?: 0,
-                observacion
-            )
+        Button(
+            onClick = {
+                intento = true
 
-            mensaje = if (viewModel.registrarMovimiento(movimiento)) {
-                producto = ""
-                cantidad = ""
-                observacion = ""
-                "Movimiento registrado"
-            } else {
-                "Revisa los datos o el stock disponible"
-            }
-        }) {
+                if (ValidadorMovimiento.validarProducto(producto).isEmpty() &&
+                    ValidadorMovimiento.validarCantidad(cantidad).isEmpty()
+                ) {
+                    viewModel.registrarMovimiento(tipo, producto, cantidad, observacion) { correcto ->
+                        if (correcto) {
+                            producto = ""
+                            cantidad = ""
+                            observacion = ""
+                            intento = false
+                        }
+                    }
+                }
+            },
+            enabled = !viewModel.cargando,
+            modifier = Modifier.fillMaxWidth()
+        ) {
             Text("Guardar movimiento")
         }
 
-        Text(mensaje)
+        MensajeEstado(viewModel)
 
-        Button(onClick = historial) {
+        OutlinedButton(onClick = historial, modifier = Modifier.fillMaxWidth()) {
             Text("Ver historial")
         }
 
-        Button(onClick = volver) {
+        OutlinedButton(onClick = volver, modifier = Modifier.fillMaxWidth()) {
             Text("Volver")
         }
     }
@@ -235,10 +322,67 @@ fun PantallaHistorial(
     viewModel: InventarioViewModel,
     volver: () -> Unit
 ) {
+    val rol = viewModel.rol
+
+    var editando by remember { mutableStateOf<Movimiento?>(null) }
+    var cantidad by remember { mutableStateOf("") }
+    var observacion by remember { mutableStateOf("") }
+    var intento by remember { mutableStateOf(false) }
+
+    val errorCantidad = if (intento) ValidadorMovimiento.validarCantidad(cantidad) else ""
+
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Text("Historial de movimientos", style = MaterialTheme.typography.headlineMedium)
+
+        val movimientoEditado = editando
+
+        AnimatedVisibility(visible = movimientoEditado != null) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Editando movimiento de ${movimientoEditado?.producto ?: ""}")
+
+                CampoTexto(
+                    cantidad, { cantidad = it }, "Cantidad", Icons.Default.Edit,
+                    errorCantidad, teclado = KeyboardType.Number
+                )
+
+                CampoTexto(
+                    observacion, { observacion = it }, "Observación", Icons.Default.Info
+                )
+
+                Row {
+                    Button(onClick = {
+                        intento = true
+
+                        if (movimientoEditado != null &&
+                            ValidadorMovimiento.validarCantidad(cantidad).isEmpty()
+                        ) {
+                            viewModel.editarMovimiento(
+                                movimientoEditado, cantidad, observacion
+                            ) { correcto ->
+                                if (correcto) {
+                                    editando = null
+                                    intento = false
+                                }
+                            }
+                        }
+                    }) {
+                        Text("Guardar cambios")
+                    }
+
+                    TextButton(onClick = {
+                        editando = null
+                        intento = false
+                    }) {
+                        Text("Cancelar")
+                    }
+                }
+            }
+        }
+
+        MensajeEstado(viewModel)
 
         viewModel.movimientos.forEach { movimiento ->
             Card(
@@ -249,11 +393,28 @@ fun PantallaHistorial(
                     Text("Tipo: ${movimiento.tipo}")
                     Text("Cantidad: ${movimiento.cantidad}")
                     Text("Observación: ${movimiento.observacion}")
+
+                    if (rol.editaMovimientos) {
+                        Row {
+                            TextButton(onClick = {
+                                editando = movimiento
+                                cantidad = movimiento.cantidad.toString()
+                                observacion = movimiento.observacion
+                                intento = false
+                            }) {
+                                Text("Editar")
+                            }
+
+                            TextButton(onClick = { viewModel.eliminarMovimiento(movimiento) }) {
+                                Text("Eliminar")
+                            }
+                        }
+                    }
                 }
             }
         }
 
-        Button(onClick = volver) {
+        OutlinedButton(onClick = volver, modifier = Modifier.fillMaxWidth()) {
             Text("Volver")
         }
     }

@@ -1,13 +1,15 @@
 package com.example.inventariomovilti.ui.screens
 
-import androidx.compose.foundation.layout.*
-import androidx.compose.material3.*
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import com.example.inventariomovilti.viewmodel.InventarioViewModel
 
 @Composable
@@ -17,53 +19,56 @@ fun InventarioScreen(viewModel: InventarioViewModel) {
 
     NavHost(
         navController = navegacion,
-        startDestination = "inventario"
+        startDestination = "login",
+        enterTransition = { slideInHorizontally(initialOffsetX = { it }) + fadeIn() },
+        exitTransition = { fadeOut() },
+        popEnterTransition = { fadeIn() },
+        popExitTransition = { slideOutHorizontally(targetOffsetX = { it }) + fadeOut() }
     ) {
 
-        composable("inventario") {
-
-            Scaffold(
-                floatingActionButton = {
-                    Column {
-                        FloatingActionButton(
-                            onClick = {
-                                navegacion.navigate("usuarios")
-                            }
-                        ) {
-                            Text("USUARIOS")
-                        }
-
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        FloatingActionButton(
-                            onClick = {
-                                navegacion.navigate("externos")
-                            }
-                        ) {
-                            Text("API")
-                        }
+        composable("login") {
+            PantallaLogin(
+                viewModel,
+                irARegistro = { navegacion.navigate("registro") },
+                irARecuperar = { navegacion.navigate("recuperar") },
+                entrar = {
+                    navegacion.navigate("inventario") {
+                        popUpTo("login") { inclusive = true }
                     }
                 }
-            ) { espacio ->
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(espacio)
-                ) {
-                    PantallaInventario(
-                        viewModel,
-                        { navegacion.navigate("producto") },
-                        { navegacion.navigate("movimientos") }
-                    )
-                }
-            }
+            )
         }
 
-        composable("producto") {
-            PantallaProducto(viewModel) {
-                navegacion.popBackStack()
-            }
+        composable("registro") {
+            PantallaRegistro(viewModel) { navegacion.popBackStack() }
+        }
+
+        composable("recuperar") {
+            PantallaRecuperar(viewModel) { navegacion.popBackStack() }
+        }
+
+        composable("inventario") {
+            PantallaInventario(
+                viewModel,
+                irA = { navegacion.navigate(it) },
+                cerrarSesion = {
+                    viewModel.cerrarSesion()
+                    navegacion.navigate("login") {
+                        popUpTo("inventario") { inclusive = true }
+                    }
+                }
+            )
+        }
+
+        // El id -1 significa producto nuevo
+        composable(
+            "producto/{id}",
+            arguments = listOf(navArgument("id") { type = NavType.LongType })
+        ) { entrada ->
+            PantallaProducto(
+                viewModel,
+                entrada.arguments?.getLong("id") ?: -1L
+            ) { navegacion.popBackStack() }
         }
 
         composable("movimientos") {
@@ -75,19 +80,19 @@ fun InventarioScreen(viewModel: InventarioViewModel) {
         }
 
         composable("historial") {
-            PantallaHistorial(viewModel) {
-                navegacion.popBackStack()
-            }
+            PantallaHistorial(viewModel) { navegacion.popBackStack() }
+        }
+
+        composable("usuarios") {
+            UsuariosScreen(viewModel) { navegacion.popBackStack() }
+        }
+
+        composable("perfil") {
+            PantallaPerfil(viewModel) { navegacion.popBackStack() }
         }
 
         composable("externos") {
             ProductosExternosScreen()
-        }
-
-        composable("usuarios") {
-            UsuariosScreen(viewModel) {
-                navegacion.popBackStack()
-            }
         }
     }
 }

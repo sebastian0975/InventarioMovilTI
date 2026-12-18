@@ -1,13 +1,37 @@
 package com.example.inventariomovilti.ui.screens
 
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.example.inventariomovilti.ErroresUsuario
+import com.example.inventariomovilti.ValidadorUsuario
 import com.example.inventariomovilti.api.UsuarioRemoto
+import com.example.inventariomovilti.model.Rol
 import com.example.inventariomovilti.viewmodel.InventarioViewModel
 
 @Composable
@@ -17,152 +41,151 @@ fun UsuariosScreen(
 ) {
     var nombre by remember { mutableStateOf("") }
     var correo by remember { mutableStateOf("") }
-    var rol by remember { mutableStateOf("Bodega") }
     var telefono by remember { mutableStateOf("") }
+    var clave by remember { mutableStateOf("") }
+    var rol by remember { mutableStateOf(Rol.VENDEDOR.name) }
     var usuarioEditando by remember { mutableStateOf<Long?>(null) }
+    var intento by remember { mutableStateOf(false) }
 
-    val usuarios = viewModel.usuarios
+    LaunchedEffect(Unit) {
+        viewModel.cargarUsuarios()
+    }
+
+    // Al editar, la clave es opcional (si queda vacia no se cambia)
+    val errores = if (intento) {
+        ValidadorUsuario.validar(
+            nombre, correo, telefono, clave, clave,
+            claveObligatoria = usuarioEditando == null
+        )
+    } else {
+        ErroresUsuario()
+    }
+
+    fun limpiarFormulario() {
+        nombre = ""
+        correo = ""
+        telefono = ""
+        clave = ""
+        rol = Rol.VENDEDOR.name
+        usuarioEditando = null
+        intento = false
+    }
 
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(16.dp)
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Text(
-            text = "Gestión de usuarios",
-            style = MaterialTheme.typography.headlineSmall
+        Text("Gestión de usuarios", style = MaterialTheme.typography.headlineMedium)
+
+        CampoTexto(nombre, { nombre = it }, "Nombre", Icons.Default.Person, errores.nombre)
+
+        CampoTexto(
+            correo, { correo = it }, "Correo", Icons.Default.Email,
+            errores.correo, teclado = KeyboardType.Email
         )
 
-        Spacer(modifier = Modifier.height(12.dp))
-
-        OutlinedTextField(
-            value = nombre,
-            onValueChange = { nombre = it },
-            label = { Text("Nombre") },
-            modifier = Modifier.fillMaxWidth()
+        CampoTexto(
+            telefono, { telefono = it }, "Teléfono", Icons.Default.Phone,
+            errores.telefono, teclado = KeyboardType.Phone
         )
 
-        OutlinedTextField(
-            value = correo,
-            onValueChange = { correo = it },
-            label = { Text("Correo") },
-            modifier = Modifier.fillMaxWidth()
+        CampoTexto(
+            clave,
+            { clave = it },
+            if (usuarioEditando == null) "Clave" else "Clave (vacía = no cambiar)",
+            Icons.Default.Lock,
+            errores.clave,
+            esClave = true
         )
 
-        OutlinedTextField(
-            value = rol,
-            onValueChange = { rol = it },
-            label = { Text("Rol") },
-            modifier = Modifier.fillMaxWidth()
+        SelectorLista(
+            "Rol",
+            Rol.values().map { it.name },
+            rol,
+            { rol = it }
         )
-
-        OutlinedTextField(
-            value = telefono,
-            onValueChange = { telefono = it },
-            label = { Text("Teléfono") },
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        Spacer(modifier = Modifier.height(10.dp))
 
         Button(
             onClick = {
-                if (nombre.isNotBlank() &&
-                    correo.isNotBlank() &&
-                    rol.isNotBlank()
-                ) {
+                intento = true
+
+                val validacion = ValidadorUsuario.validar(
+                    nombre, correo, telefono, clave, clave,
+                    claveObligatoria = usuarioEditando == null
+                )
+
+                if (validacion.esValido) {
                     val usuario = UsuarioRemoto(
                         id = usuarioEditando,
-                        nombre = nombre,
-                        correo = correo,
+                        nombre = nombre.trim(),
+                        correo = correo.trim(),
                         rol = rol,
-                        telefono = telefono
+                        telefono = telefono.trim(),
+                        clave = clave
                     )
 
-                    if (usuarioEditando == null) {
-                        viewModel.registrarUsuario(usuario) { correcto ->
-                            if (correcto) {
-                                nombre = ""
-                                correo = ""
-                                rol = "Bodega"
-                                telefono = ""
-                            }
-                        }
-                    } else {
-                        viewModel.actualizarUsuario(usuario)
-
-                        nombre = ""
-                        correo = ""
-                        rol = "Bodega"
-                        telefono = ""
-                        usuarioEditando = null
+                    viewModel.guardarUsuario(usuario) { correcto ->
+                        if (correcto) limpiarFormulario()
                     }
                 }
             },
+            enabled = !viewModel.cargando,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text(
-                if (usuarioEditando == null) {
-                    "Registrar usuario"
-                } else {
-                    "Guardar cambios"
-                }
-            )
+            Text(if (usuarioEditando == null) "Registrar usuario" else "Guardar cambios")
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        if (usuarioEditando != null) {
+            OutlinedButton(
+                onClick = { limpiarFormulario() },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Cancelar edición")
+            }
+        }
 
-        Text("Usuarios registrados")
+        MensajeEstado(viewModel)
 
-        LazyColumn(
-            modifier = Modifier.weight(1f)
-        ) {
-            items(usuarios) { usuario ->
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 5.dp)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(12.dp)
-                    ) {
-                        Text("Nombre: ${usuario.nombre}")
-                        Text("Correo: ${usuario.correo}")
-                        Text("Rol: ${usuario.rol}")
-                        Text("Teléfono: ${usuario.telefono}")
+        Text("Usuarios registrados", style = MaterialTheme.typography.titleLarge)
 
-                        Row {
-                            TextButton(
-                                onClick = {
-                                    nombre = usuario.nombre
-                                    correo = usuario.correo
-                                    rol = usuario.rol
-                                    telefono = usuario.telefono
-                                    usuarioEditando = usuario.id
-                                }
-                            ) {
-                                Text("Editar")
+        viewModel.usuarios.forEach { usuario ->
+            Card(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Text("Nombre: ${usuario.nombre}")
+                    Text("Correo: ${usuario.correo}")
+                    Text("Rol: ${Rol.desde(usuario.rol).etiqueta}")
+                    Text("Teléfono: ${usuario.telefono}")
+
+                    Row {
+                        TextButton(
+                            onClick = {
+                                nombre = usuario.nombre
+                                correo = usuario.correo
+                                telefono = usuario.telefono
+                                clave = ""
+                                rol = Rol.desde(usuario.rol).name
+                                usuarioEditando = usuario.id
+                                intento = false
                             }
+                        ) {
+                            Text("Editar")
+                        }
 
-                            TextButton(
-                                onClick = {
-                                    usuario.id?.let {
-                                        viewModel.eliminarUsuario(it)
-                                    }
-                                }
-                            ) {
-                                Text("Eliminar")
+                        TextButton(
+                            onClick = {
+                                usuario.id?.let { viewModel.eliminarUsuario(it) }
                             }
+                        ) {
+                            Text("Eliminar")
                         }
                     }
                 }
             }
         }
 
-        Button(
-            onClick = volver,
-            modifier = Modifier.fillMaxWidth()
-        ) {
+        OutlinedButton(onClick = volver, modifier = Modifier.fillMaxWidth()) {
             Text("Volver")
         }
     }

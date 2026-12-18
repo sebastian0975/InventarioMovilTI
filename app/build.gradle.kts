@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -20,10 +22,35 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    // Firma del APK: los datos salen de keystore/keystore.properties
+    val archivoClaves = rootProject.file("keystore/keystore.properties")
+    val tieneClaves = archivoClaves.exists() && rootProject.file("keystore/inventario.jks").exists()
+
+    if (tieneClaves) {
+        val claves = Properties()
+        archivoClaves.inputStream().use { claves.load(it) }
+
+        signingConfigs {
+            create("release") {
+                storeFile = rootProject.file("keystore/inventario.jks")
+                storePassword = claves.getProperty("storePassword")
+                keyAlias = claves.getProperty("keyAlias")
+                keyPassword = claves.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
+        debug {
+            // Informe de cobertura de las pruebas unitarias (JaCoCo)
+            enableUnitTestCoverage = true
+        }
         release {
+            if (tieneClaves) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             optimization {
-                enable = true
+                enable = false
                 packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
             }
         }
@@ -53,7 +80,12 @@ dependencies {
     implementation(libs.retrofit)
     implementation(libs.retrofit.gson)
 
+    implementation(libs.androidx.lifecycle.viewmodel.ktx)
+    implementation(libs.androidx.compose.material.icons.core)
+    implementation(libs.kotlinx.coroutines.android)
+
     testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.espresso.core)

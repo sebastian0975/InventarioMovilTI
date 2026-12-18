@@ -2,10 +2,11 @@ package com.example.inventariomovilti.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-val Purple80 = Color(0xFFD0BCFF)
-val PurpleGrey80 = Color(0xFFCCC2DC)
-val Pink80 = Color(0xFFEFB8C8)
+// Colores propios de la app (azul y turquesa)
+val Azul80 = Color(0xFF9DCAFF)
+val AzulGris80 = Color(0xFFBBC7DB)
+val Turquesa80 = Color(0xFF6FD8CC)
 
-val Purple40 = Color(0xFF6650a4)
-val PurpleGrey40 = Color(0xFF625b71)
-val Pink40 = Color(0xFF7D5260)
+val Azul40 = Color(0xFF0B5EA8)
+val AzulGris40 = Color(0xFF535F70)
+val Turquesa40 = Color(0xFF00796B)
